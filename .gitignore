@@ -1,0 +1,9 @@
+cle/
+*.jks
+motdepasse.txt
+*.apk
+*.cmd
+*journal.txt
+android/construction/
+*_conflict_*
+.SynologyWorkingDirectory/

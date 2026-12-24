@@ -1,0 +1,13 @@
+# Mes jeux
+
+**Ouvrir : https://jpotron.github.io/mes-jeux/** · **Application Android : https://github.com/jpotron/mes-jeux/releases/latest/download/Mes-jeux.apk**
+
+Catalogue de jeux : **Installer** l'application, l'**Ouvrir** si elle est déjà là, ou jouer dans le **Navigateur**. Le bouton de partage envoie, au choix, le lien du site ou celui de l’APK. Le bouton **Gérer** sert à montrer ou cacher un jeu, en ajouter, modifier, supprimer et ranger.
+
+- `Mes-jeux.apk` : l'application Android (Android 8 ou plus). Paquet `com.potronjm.catalogue`.
+- `index.html`, `style.css`, `catalogue.js`, `jeux.js` : la page, la même dans l'application et sur le web. Une page web ne peut pas savoir ce qui est installé : là, elle propose seulement « Navigateur » et « APK ».
+- `jeux.js` : les jeux proposés d'office. La liste choisie reste sur l'appareil.
+- `android/` : `Catalogue.java` (installer, ouvrir, voir ce qui est installé) et `fabriquer.sh` (Git Bash). Augmenter `V` à chaque version. Les versions 1 et 2 ont été fabriquées ailleurs, ce script n'a pas encore servi.
+- `cle/` : clé de signature. **À sauvegarder, jamais dans un dépôt** : sans elle, impossible de mettre à jour l'application sans la désinstaller.
+- Pour qu'un jeu soit installable, son APK doit être publié sur GitHub : le lien `releases/latest/download/Nom.apk` mène toujours à la dernière version.
+- Publier une nouvelle version : changer `V` dans `Publier le catalogue.cmd` (même numéro que l'APK), puis le lancer.
