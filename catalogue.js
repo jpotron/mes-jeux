@@ -86,11 +86,20 @@ function supprimer(j) {
 
 // ---- Ouvrir, télécharger, installer
 function naviguer(u) { if (A) { A.navigateur(u) || avis('Aucun navigateur n’a pu ouvrir cette adresse.'); } else open(u, '_blank', 'noopener'); }
-// ---- Partager : le site ou l'APK, au choix
+// ---- Partager : le site ou l'APK, au choix, par QR code ou par message
+function dessinQR(u) {
+  const g = codeQR(u); if (!g) return null; const n = g.length + 8, s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
+  let d = ''; g.forEach((l, y) => l.forEach((b, x) => { if (b) d += `M${x + 4} ${y + 4}h1v1h-1z`; }));
+  s.setAttribute('viewBox', `0 0 ${n} ${n}`); s.setAttribute('shape-rendering', 'crispEdges'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'QR code vers ' + u); p.setAttribute('d', d); p.setAttribute('fill', '#000'); s.append(p); return s;
+}
 function partager(j) {
-  const choix = (t, aide, u, plein) => u ? el('button', { className:(plein ? 'plein' : 'doux') + ' choix', onclick:() => { fermer(); envoyer(j.nom, u); } }, t, el('small', { textContent:aide })) : null;
-  feuille('Partager ' + j.nom, el('p', { textContent:'Quel lien veux-tu envoyer ?' }), el('div', { className:'colonne' },
-    choix('Lien du site', 'Pour jouer tout de suite, sur téléphone ou ordinateur', j.web, true), choix('Lien de l’APK', 'Pour installer le jeu sur un téléphone Android', j.apk, !j.web), el('button', { textContent:'Annuler', onclick:fermer })));
+  const liens = [['Lien du site', j.web, 'Scanne ce code pour jouer tout de suite, sur n’importe quel téléphone.'], ['Lien de l’APK', j.apk, 'Scanne ce code pour installer le jeu sur un téléphone Android.']].filter(l => l[1]);
+  const cadre = el('div', { className:'qr' }), aide = el('p', { className:'qraide' }); let choisi;
+  const choix = liens.map(l => el('button', { textContent:l[0], onclick:() => montrer(l) }));
+  function montrer(l) { choisi = l[1]; choix.forEach((b, i) => b.setAttribute('aria-pressed', String(liens[i] === l))); const q = dessinQR(l[1]); cadre.hidden = !q; cadre.replaceChildren(...(q ? [q] : [])); aide.textContent = q ? l[2] : 'Ce lien est trop long pour un QR code. Envoie-le plutôt.'; }
+  montrer(liens[0]);
+  feuille('Partager ' + j.nom, el('div', { className:'onglets', role:'group', 'aria-label':'Lien à partager' }, ...choix), cadre, aide,
+    el('div', { className:'colonne' }, el('button', { className:'plein', textContent:A || navigator.share ? 'Envoyer le lien' : 'Copier le lien', onclick:() => { fermer(); envoyer(j.nom, choisi); } }), el('button', { className:'doux', textContent:'Fermer', onclick:fermer })));
 }
 async function envoyer(nom, u) {
   if (A) return void (A.partager(nom, u) || avis('Le partage n’a pas pu s’ouvrir.'));
