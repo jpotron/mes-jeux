@@ -17,7 +17,10 @@ function charger() {
   return e;
 }
 const E = charger();
-const jeu = id => E.jeux.find(j => j.id === id);
+const jeu = id => id === MOI.id ? MOI : E.jeux.find(j => j.id === id);
+// L'application du catalogue elle-même : proposée en haut de la liste quand un APK plus récent existe.
+const MOI = { id:'_catalogue', nom:'Mes jeux', texte:'Une nouvelle version du catalogue est disponible.', apk:'https://github.com/jpotron/mes-jeux/releases/latest/download/Mes-jeux.apk', appli:'com.potronjm.catalogue', icone:'icones/catalogue-192.png', fond:'#3a3458' };
+let majs = {}; // identifiants des jeux dont l'APK en ligne est plus récent que celui du téléphone
 
 // ---- Petits outils
 function el(nom, attr = {}, ...dedans) {
@@ -45,18 +48,21 @@ window.retour = retour;
 // ---- Affichage
 function etat() { if (A) try { installes = JSON.parse(A.etat(JSON.stringify(E.jeux.map(j => j.appli).filter(Boolean)))); } catch {} }
 function image(j) { const n = el('div', { className:'image', 'aria-hidden':'true' }); if (j.icone) n.style.backgroundImage = `url("${j.icone.replace(/["\\\n]/g, '')}")`; else n.textContent = (j.nom[0] || '?').toUpperCase(); return n; }
+const boutonMaj = j => el('button', { className:'neuf', textContent:'Mettre à jour', onclick:() => installer(j) });
 function carte(j) {
   const c = el('article', { className:'jeu' }, image(j)); c.style.setProperty('--fond', j.fond || FONDS[0]);
   const la = !!installes[j.appli], b = el('div', { className:'boutons' }), n = cours[j.id];
   if (n) b.append(el('div', { className:'piste', id:'piste-' + j.id }, el('i'), el('span')), A ? el('button', { className:'doux', textContent:'Annuler', hidden:!!n.fini, onclick:() => A.annuler(j.id) }) : null);
   else {
-    if (la) b.append(el('button', { className:'plein', textContent:'Ouvrir', onclick:() => A.ouvrir(j.appli) || (avis('Impossible d’ouvrir ce jeu.'), rafraichir()) }));
+    if (j === MOI) b.append(boutonMaj(j));
+    else if (la) b.append(el('button', { className:'plein', textContent:'Ouvrir', onclick:() => A.ouvrir(j.appli) || (avis('Impossible d’ouvrir ce jeu.'), rafraichir()) }));
     else if (j.apk || (A && j.appli)) b.append(el('button', { className:A || !j.web ? 'plein' : 'doux', textContent:A ? 'Installer' : 'APK', onclick:() => installer(j) }));
-    if (j.web) { const w = el('button', { className:la || (A && (j.apk || j.appli)) ? 'doux' : 'plein', textContent:'Navigateur', onclick:() => naviguer(j.web) }); A ? b.append(w) : b.prepend(w); }
+    if (la && majs[j.id]) b.append(boutonMaj(j));
+    else if (j.web) { const w = el('button', { className:la || (A && (j.apk || j.appli)) ? 'doux' : 'plein', textContent:'Navigateur', onclick:() => naviguer(j.web) }); A ? b.append(w) : b.prepend(w); }
   }
-  const part = j.web || j.apk ? el('button', { className:'part', 'aria-label':'Partager ' + j.nom, title:'Partager', onclick:() => partager(j) }) : null;
+  const part = j !== MOI && (j.web || j.apk) ? el('button', { className:'part', 'aria-label':'Partager ' + j.nom, title:'Partager', onclick:() => partager(j) }) : null;
   if (part) part.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8.6 10.7l6.8-3.9M8.6 13.3l6.8 3.9"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5.5" r="3"/><circle cx="18" cy="18.5" r="3"/></svg>';
-  c.append(el('div', { className:'corps' }, el('div', { className:'rang' }, el('h2', { textContent:j.nom }), part), el('p', { textContent:(la ? 'Installé. ' : '') + (j.texte || '') }), b)); return c;
+  c.append(el('div', { className:'corps' }, el('div', { className:'rang' }, el('h2', { textContent:j.nom }), part), el('p', { textContent:(j === MOI ? '' : la && majs[j.id] ? 'Mise à jour disponible. ' : la ? 'Installé. ' : '') + (j.texte || '') }), b)); return c;
 }
 function ligne(j, i) {
   const c = el('article', { className:'jeu' + (j.cache ? ' cache' : '') }, image(j)); c.style.setProperty('--fond', j.fond || FONDS[0]);
@@ -72,6 +78,7 @@ function rafraichir() {
   $('titre').textContent = gestion ? 'Gérer mes jeux' : 'Mes jeux'; $('gerer').textContent = gestion ? 'Terminé' : 'Gérer'; $('aide').hidden = !gestion; $('pied').hidden = !gestion;
   const v = gestion ? E.jeux : E.jeux.filter(j => !j.cache);
   $('liste').replaceChildren(...v.map(gestion ? ligne : carte));
+  if (!gestion && (majs[MOI.id] || cours[MOI.id])) $('liste').prepend(carte(MOI));
   if (!v.length) $('liste').append(el('p', { className:'vide', textContent:gestion ? 'Aucun jeu. Ajoute le premier avec le bouton du bas.' : 'Aucun jeu à montrer. Appuie sur « Gérer » pour en choisir.' }));
   for (const id in cours) avancer(id);
 }
@@ -135,13 +142,35 @@ const MESSAGES = {
   absent:'L’APK n’est pas en ligne à cette adresse. Tu peux jouer dans le navigateur.', reseau:'Le téléchargement a échoué. Vérifie la connexion, puis réessaie.', format:'Ce lien ne mène pas à un fichier APK.',
   annule:'Installation annulée.', place:'Pas assez de place sur le téléphone.', conflit:'Une autre version de ce jeu, signée autrement, est déjà installée. Désinstalle-la d’abord.', incompatible:'Ce jeu n’est pas compatible avec ce téléphone.', bloque:'Android a bloqué cette installation.', invalide:'Cet APK est abîmé ou refusé par Android.', echec:'L’installation a échoué.'
 };
+// ---- Versions : l'APK du téléphone est-il celui qui est en ligne ? (dernière version publiée sur GitHub, empreinte SHA-256)
+const VUES = 'catalogue-versions', DEPOT = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/releases\/latest\/download\/([^/?#]+)$/;
+function chercherVersions() {
+  if (!A || !A.versions) return; const l = [MOI, ...E.jeux].filter(j => j.appli && DEPOT.test(j.apk) && (j === MOI || installes[j.appli])).map(j => j.appli);
+  A.versions(JSON.stringify(l));
+}
+async function comparer(liste) {
+  let vues = {}; try { vues = JSON.parse(localStorage.getItem(VUES)) || {}; } catch {}
+  const neuves = {};
+  await Promise.all([MOI, ...E.jeux].map(async j => {
+    const ici = liste[j.appli], d = DEPOT.exec(j.apk || ''); if (!ici || !d) return; let v = vues[j.apk];
+    if (!v || Date.now() - v.t > 9e5) try {
+      const r = await fetch(`https://api.github.com/repos/${d[1]}/releases/latest`); if (!r.ok) throw 0;
+      const a = (await r.json()).assets?.find(x => x.name === decodeURIComponent(d[2])); v = vues[j.apk] = { t:Date.now(), sha:(a?.digest || '').replace('sha256:', ''), date:Date.parse(a?.updated_at) || 0 };
+    } catch { /* hors ligne ou limite GitHub : on garde ce qu'on savait */ }
+    if (v?.sha && v.sha !== ici.sha && v.date > ici.date) neuves[j.id] = true;
+  }));
+  try { localStorage.setItem(VUES, JSON.stringify(vues)); } catch {}
+  if (JSON.stringify(neuves) !== JSON.stringify(majs)) { majs = neuves; rafraichir(); }
+}
 window.natif = m => {
-  if (m.type === 'retour-ecran') return reprendre();
+  if (m.type === 'retour-ecran') { reprendre(); return chercherVersions(); }
+  if (m.type === 'versions') return void comparer(m.liste);
+  if (m.type === 'page-neuve') { if ($('voile').hidden && !gestion && !Object.keys(cours).length) location.reload(); return; }
   const j = jeu(m.id);
   if (m.type === 'avance') { if (cours[m.id]) { Object.assign(cours[m.id], m); avancer(m.id); } }
   else if (m.type === 'confirmer') { if (cours[m.id]) { cours[m.id].fini = true; rafraichir(); } }
   else if (m.type === 'installe') {
-    delete cours[m.id]; if (j && m.appli && j.appli !== m.appli) { j.appli = m.appli; j.modifie = true; if (!j.icone) j.icone = A.icone(m.appli); garder(); }
+    delete cours[m.id]; delete majs[m.id]; if (j && m.appli && j.appli !== m.appli) { j.appli = m.appli; j.modifie = true; if (!j.icone) j.icone = A.icone(m.appli); garder(); }
     rafraichir(); avis((j ? j.nom : 'Le jeu') + ' est installé.', j ? 'Ouvrir' : '', () => A.ouvrir(j.appli));
   } else if (m.type === 'erreur') { delete cours[m.id]; rafraichir(); avis(MESSAGES[m.code] || MESSAGES.echec); }
   else if (m.type === 'lu') { lectures[m.id]?.(m); delete lectures[m.id]; }
@@ -219,4 +248,4 @@ function fiche(j) {
     el('div', { className:'colonne' }, el('button', { className:'plein', textContent:j ? 'Enregistrer' : 'Ajouter au catalogue' }), el('button', { type:'button', className:'doux', textContent:'Annuler', onclick:fermer })));
   feuille(j ? 'Modifier ' + j.nom : 'Ajouter un jeu', f);
 }
-reprendre(); garder();
+reprendre(); garder(); chercherVersions();

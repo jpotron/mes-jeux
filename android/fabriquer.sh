@@ -1,12 +1,13 @@
 #!/bin/bash
 # Fabrique Mes-jeux.apk (Git Bash), avec les outils de E:\JM\Outils\Android. Avant une nouvelle version : augmenter V.
 set -e
-V=4; O=/e/JM/Outils/Android; cd "$(dirname "$0")"; P=$(cd .. && pwd); T=construction; K=$P/cle
+V=5; O=/e/JM/Outils/Android; cd "$(dirname "$0")"; P=$(cd .. && pwd); T=construction; K=$P/cle
 [ -f "$K/catalogue.jks" ] || { echo "Cle de signature absente : $K/catalogue.jks"; exit 1; }
 JH=$(echo $O/jdk/*/); export JAVA_HOME=$(cygpath -m "$JH"); export PATH="${JH}bin:$PATH"
 BT=$(echo $O/build-tools/*/); AJ=$(cygpath -m "$(echo $O/platform/*/android.jar)")
 rm -rf $T; mkdir -p $T/assets/page $T/classes $T/dex $T/gen
 (cd "$P" && cp -r index.html style.css jeux.js qr.js catalogue.js manifest.webmanifest icones "$P/android/$T/assets/page/")
+(cd "$P" && for f in $(find index.html style.css jeux.js qr.js catalogue.js manifest.webmanifest icones -type f); do echo "$(git hash-object "$f") $f"; done) > $T/assets/empreintes.txt; grep -q ' index.html$' $T/assets/empreintes.txt
 "${BT}aapt2" compile --dir res -o $T/res.zip
 "${BT}aapt2" link -o $T/base.apk -I "$AJ" --manifest AndroidManifest.xml --java $T/gen --min-sdk-version 26 --target-sdk-version 34 --version-code $V --version-name 1.$V $T/res.zip
 javac -encoding UTF-8 -Xlint:-options -source 8 -target 8 -classpath "$AJ" -d $T/classes $(find src $T/gen -name '*.java')

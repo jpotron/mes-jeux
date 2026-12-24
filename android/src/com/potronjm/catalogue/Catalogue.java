@@ -27,7 +27,8 @@ public class Catalogue extends Activity {
   static { String[] t = { "html", "text/html", "js", "text/javascript", "css", "text/css", "webmanifest", "application/manifest+json", "png", "image/png", "webp", "image/webp" }; for (int i = 0; i < t.length; i += 2) TYPES.put(t[i], t[i + 1]); }
   final ExecutorService fil = Executors.newCachedThreadPool();
   final Set<String> annules = ConcurrentHashMap.newKeySet();
-  WebView vue; boolean devant, charge; Intent aConfirmer;
+  final Handler horloge = new Handler(Looper.getMainLooper());
+  WebView vue; boolean devant, charge, lance; long quitte; Intent aConfirmer; MiseAJour maj;
 
   final BroadcastReceiver suivi = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { resultat(i); } };
 
@@ -45,15 +46,27 @@ public class Catalogue extends Activity {
       @Override public void onPageFinished(WebView v, String u) { charge = true; }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; }
     });
-    vue.loadUrl("https://" + HOTE + "/index.html");
+    try {
+      String t = "" + getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+      maj = new MiseAJour("jpotron/mes-jeux", new java.io.File(getNoBackupFilesDir(), "maj"), t, getAssets().open("empreintes.txt"), c -> getAssets().open("page/" + c));
+    } catch (Exception e) { maj = null; }   // la copie contenue dans l'application suffit
+    demarrer();
   }
+
+  /** Au plus 3 s d'attente (8 s si une nouvelle version arrive), puis la page s'ouvre ; une mise à jour plus longue servira à la prochaine ouverture. */
+  void demarrer() {
+    horloge.postDelayed(() -> { if (maj == null || !maj.nouveau) lancer(false); }, 3000); horloge.postDelayed(() -> lancer(false), 8000);
+    new Thread(() -> { boolean n = maj != null && maj.verifier(plafond()); runOnUiThread(() -> lancer(n)); }).start();
+  }
+  void lancer(boolean maJour) { if (lance || isDestroyed()) return; lance = true; if (maJour) maj.activer(); vue.loadUrl("https://" + HOTE + "/index.html"); }
+  long plafond() { try { return getSystemService(android.net.ConnectivityManager.class).isActiveNetworkMetered() ? 20000000L : Long.MAX_VALUE; } catch (Exception e) { return 20000000L; } }
 
   WebResourceResponse fichier(String chemin) {
     Map<String, String> h = new HashMap<>(); h.put("Cache-Control", "no-cache");
     try {
       String c = chemin.substring(1); if (c.isEmpty()) c = "index.html";
       if (c.startsWith("icone-appli/")) return new WebResourceResponse("image/png", null, 200, "OK", h, new ByteArrayInputStream(dessiner(c.substring(12), 132)));
-      return new WebResourceResponse(TYPES.get(c.substring(c.lastIndexOf('.') + 1)), "utf-8", 200, "OK", h, getAssets().open("page/" + c));
+      return new WebResourceResponse(TYPES.get(c.substring(c.lastIndexOf('.') + 1)), "utf-8", 200, "OK", h, maj == null ? getAssets().open("page/" + c) : maj.ouvrir(c));
     } catch (Exception e) { return new WebResourceResponse("text/plain", "utf-8", 404, "Absent", h, new ByteArrayInputStream(new byte[0])); }
   }
 
@@ -152,6 +165,25 @@ public class Catalogue extends Activity {
         dire("applis", "", "liste", new JSONArray(l));
       });
     }
+    /** Empreinte et date d'installation des applications données, pour savoir si un APK plus récent est en ligne. */
+    @JavascriptInterface public void versions(String applis) {
+      fil.execute(() -> {
+        JSONObject r = new JSONObject(); SharedPreferences m = getSharedPreferences("empreintes", 0);
+        try {
+          JSONArray a = new JSONArray(applis);
+          for (int i = 0; i < a.length(); i++) try {
+            PackageInfo p = getPackageManager().getPackageInfo(a.getString(i), 0); String cle = p.packageName, date = p.lastUpdateTime + ":", v = m.getString(cle, "");
+            if (!v.startsWith(date)) {
+              java.security.MessageDigest d = java.security.MessageDigest.getInstance("SHA-256"); byte[] t = new byte[131072];
+              try (InputStream e = new FileInputStream(p.applicationInfo.sourceDir)) { for (int n; (n = e.read(t)) > 0; ) d.update(t, 0, n); }
+              StringBuilder h = new StringBuilder(date); for (byte b : d.digest()) h.append(String.format("%02x", b)); v = h.toString(); m.edit().putString(cle, v).apply();
+            }
+            r.put(cle, new JSONObject().put("date", p.lastUpdateTime).put("sha", v.substring(date.length())));
+          } catch (Exception e) { /* absente ou illisible : pas de proposition */ }
+          dire("versions", "", "liste", r);
+        } catch (JSONException e) { throw new IllegalStateException(e); }
+      });
+    }
     /** Lit une petite page ou image (2 Mo au plus), pour remplir la fiche d'un jeu. */
     @JavascriptInterface public void lire(String url, String id) {
       fil.execute(() -> {
@@ -165,8 +197,10 @@ public class Catalogue extends Activity {
     }
   }
 
-  @Override protected void onResume() { super.onResume(); devant = true; vue.onResume(); if (aConfirmer != null) confirmer(); else if (charge) dire("retour-ecran", ""); }
-  @Override protected void onPause() { devant = false; super.onPause(); }
+  @Override protected void onResume() { super.onResume(); devant = true; vue.onResume(); if (aConfirmer != null) confirmer(); else if (charge) dire("retour-ecran", "");
+    if (lance && maj != null && quitte > 0 && SystemClock.elapsedRealtime() - quitte > 600000) { quitte = 0; fil.execute(() -> { if (maj.verifier(plafond())) { maj.activer(); dire("page-neuve", ""); } }); }
+  }
+  @Override protected void onPause() { devant = false; quitte = SystemClock.elapsedRealtime(); super.onPause(); }
   @Override public void onBackPressed() { vue.evaluateJavascript("window.retour?retour():false", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
-  @Override protected void onDestroy() { unregisterReceiver(suivi); fil.shutdownNow(); vue.destroy(); super.onDestroy(); }
+  @Override protected void onDestroy() { horloge.removeCallbacksAndMessages(null); unregisterReceiver(suivi); fil.shutdownNow(); vue.destroy(); super.onDestroy(); }
 }

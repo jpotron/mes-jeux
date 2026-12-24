@@ -43,3 +43,4 @@ main .rang{align-items:flex-start}.gestion main .rang{align-items:center}.part{f
 #avistexte{overflow-wrap:anywhere}
 .onglets{display:flex;gap:4px;padding:4px;background:#0004;border-radius:14px;margin:12px 0 16px}.onglets button{flex:1;padding:0 6px}.onglets [aria-pressed=true]{background:#fff;color:#1a1728}
 .qr{background:#fff;border-radius:16px;width:min(270px,70vw,46vh);margin:0 auto 12px;overflow:hidden}.qr svg{display:block;width:100%;height:auto}#feuille .qraide{text-align:center}
+.neuf{background:#ffd166;color:#1a1728}
