@@ -2,6 +2,7 @@
 // Même page dans l'application Android et sur le web. « Android » (Catalogue.java) n'existe que dans l'application :
 // lui seul peut savoir ce qui est installé, installer un APK et ouvrir une application.
 const A = window.Android || null, $ = i => document.getElementById(i), CLE = 'catalogue-1', ATTENTE = 'catalogue-attente';
+const GENRES = [['enfants', 'Jeux enfants'], ['educatifs', 'Jeux éducatifs'], ['adultes', 'Jeux adultes'], ['', 'Autres jeux']]; // dans l'ordre d'affichage
 const FONDS = ['#8a3324', '#24539b', '#0f6460', '#6e4415', '#4a2c8f', '#7a2456'];
 let gestion = false, installes = {}, cours = {}, minuterie = 0, suite = null;
 
@@ -17,9 +18,12 @@ function charger() {
   return e;
 }
 const E = charger();
+// Un jeu d'office modifié avant l'arrivée des catégories n'en a pas dans sa fiche : on prend celle de jeux.js.
+const genre = j => { const g = j.genre ?? JEUX.find(d => d.id === j.id)?.genre; return GENRES.some(x => x[0] === g) ? g : ''; };
 const jeu = id => id === MOI.id ? MOI : E.jeux.find(j => j.id === id);
 // L'application du catalogue elle-même : proposée en haut de la liste quand un APK plus récent existe.
 const MOI = { id:'_catalogue', nom:'Mes jeux', texte:'Une nouvelle version du catalogue est disponible.', apk:'https://github.com/jpotron/mes-jeux/releases/latest/download/Mes-jeux.apk', appli:'com.potronjm.catalogue', icone:'icones/catalogue-192.png', fond:'#3a3458' };
+const SITE = 'https://jpotron.github.io/mes-jeux/';
 let majs = {}; // identifiants des jeux dont l'APK en ligne est plus récent que celui du téléphone
 
 // ---- Petits outils
@@ -50,7 +54,7 @@ function etat() { if (A) try { installes = JSON.parse(A.etat(JSON.stringify(E.je
 function image(j) { const n = el('div', { className:'image', 'aria-hidden':'true' }); if (j.icone) n.style.backgroundImage = `url("${j.icone.replace(/["\\\n]/g, '')}")`; else n.textContent = (j.nom[0] || '?').toUpperCase(); return n; }
 const boutonMaj = j => el('button', { className:'neuf', textContent:'Mettre à jour', onclick:() => installer(j) });
 function carte(j) {
-  const c = el('article', { className:'jeu' }, image(j)); c.style.setProperty('--fond', j.fond || FONDS[0]);
+  const c = el('article', { className:'jeu', id:'jeu-' + j.id }, image(j)); c.style.setProperty('--fond', j.fond || FONDS[0]);
   const la = !!installes[j.appli], b = el('div', { className:'boutons' }), n = cours[j.id];
   if (n) b.append(el('div', { className:'piste', id:'piste-' + j.id }, el('i'), el('span')), A ? el('button', { className:'doux', textContent:'Annuler', hidden:!!n.fini, onclick:() => A.annuler(j.id) }) : null);
   else {
@@ -62,29 +66,29 @@ function carte(j) {
   }
   const part = j !== MOI && (j.web || j.apk) ? el('button', { className:'part', 'aria-label':'Partager ' + j.nom, title:'Partager', onclick:() => partager(j) }) : null;
   if (part) part.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8.6 10.7l6.8-3.9M8.6 13.3l6.8 3.9"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5.5" r="3"/><circle cx="18" cy="18.5" r="3"/></svg>';
-  c.append(el('div', { className:'corps' }, el('div', { className:'rang' }, el('h2', { textContent:j.nom }), part), el('p', { textContent:(j === MOI ? '' : la && majs[j.id] ? 'Mise à jour disponible. ' : la ? 'Installé. ' : '') + (j.texte || '') }), b)); return c;
+  c.append(el('div', { className:'corps' }, el('div', { className:'rang' }, el('h3', { textContent:j.nom }), part), el('p', { textContent:(j === MOI ? '' : la && majs[j.id] ? 'Mise à jour disponible. ' : la ? 'Installé. ' : '') + (j.texte || '') }), b)); return c;
 }
-function ligne(j, i) {
-  const c = el('article', { className:'jeu' + (j.cache ? ' cache' : '') }, image(j)); c.style.setProperty('--fond', j.fond || FONDS[0]);
+function ligne(j, i, l) {
+  const c = el('article', { className:'jeu' + (j.cache ? ' cache' : ''), id:'jeu-' + j.id }, image(j)); c.style.setProperty('--fond', j.fond || FONDS[0]);
   c.append(el('div', { className:'corps' },
-    el('div', { className:'rang' }, el('h2', { textContent:j.nom }), el('button', { className:'inter', role:'switch', 'aria-checked':String(!j.cache), 'aria-label':'Montrer ' + j.nom, onclick:() => { j.cache = !j.cache; garder(); rafraichir(); } }, el('i'))),
+    el('div', { className:'rang' }, el('h3', { textContent:j.nom }), el('button', { className:'inter', role:'switch', 'aria-checked':String(!j.cache), 'aria-label':'Montrer ' + j.nom, onclick:() => { j.cache = !j.cache; garder(); rafraichir(); } }, el('i'))),
     el('div', { className:'boutons' },
       el('button', { className:'doux', textContent:'Modifier', onclick:() => fiche(j) }), el('button', { className:'doux', textContent:'Supprimer', onclick:() => supprimer(j) }),
-      el('button', { className:'doux fl', textContent:'↑', 'aria-label':'Monter ' + j.nom, disabled:!i, onclick:() => deplacer(i, -1) }), el('button', { className:'doux fl', textContent:'↓', 'aria-label':'Descendre ' + j.nom, disabled:i === E.jeux.length - 1, onclick:() => deplacer(i, 1) }))));
+      el('button', { className:'doux fl', textContent:'↑', 'aria-label':'Monter ' + j.nom, disabled:!i, onclick:() => echanger(j, l[i - 1]) }), el('button', { className:'doux fl', textContent:'↓', 'aria-label':'Descendre ' + j.nom, disabled:i === l.length - 1, onclick:() => echanger(j, l[i + 1]) }))));
   return c;
 }
 function rafraichir() {
   etat(); document.body.classList.toggle('gestion', gestion); document.body.classList.toggle('avecpied', gestion);
-  $('titre').textContent = gestion ? 'Gérer mes jeux' : 'Mes jeux'; $('gerer').textContent = gestion ? 'Terminé' : 'Gérer'; $('aide').hidden = !gestion; $('pied').hidden = !gestion;
+  $('titre').textContent = gestion ? 'Gérer mes jeux' : 'Mes jeux'; $('gerer').textContent = gestion ? 'Terminé' : 'Gérer'; $('partage').hidden = gestion; $('aide').hidden = !gestion; $('pied').hidden = !gestion;
   const v = gestion ? E.jeux : E.jeux.filter(j => !j.cache);
-  $('liste').replaceChildren(...v.map(gestion ? ligne : carte));
+  $('liste').replaceChildren(...GENRES.flatMap(([g, titre]) => { const l = v.filter(j => genre(j) === g); return l.length ? [el('h2', { className:'genre', textContent:titre }), ...l.map(gestion ? ligne : carte)] : []; }));
   if (!gestion && (majs[MOI.id] || cours[MOI.id])) $('liste').prepend(carte(MOI));
   if (!v.length) $('liste').append(el('p', { className:'vide', textContent:gestion ? 'Aucun jeu. Ajoute le premier avec le bouton du bas.' : 'Aucun jeu à montrer. Appuie sur « Gérer » pour en choisir.' }));
   for (const id in cours) avancer(id);
 }
 function basculer() { gestion = !gestion; rafraichir(); scrollTo(0, 0); }
-$('gerer').onclick = basculer; $('ajouter').onclick = () => ajout();
-function deplacer(i, d) { const [j] = E.jeux.splice(i, 1); E.jeux.splice(i + d, 0, j); garder(); rafraichir(); }
+$('gerer').onclick = basculer; $('partage').onclick = () => partager(MOI); $('ajouter').onclick = () => ajout();
+function echanger(a, b) { const i = E.jeux.indexOf(a), k = E.jeux.indexOf(b); E.jeux[i] = b; E.jeux[k] = a; garder(); rafraichir(); }
 function supprimer(j) {
   const i = E.jeux.indexOf(j); E.jeux.splice(i, 1); const office = JEUX.some(d => d.id === j.id); if (office) E.retires.push(j.id);
   garder(); rafraichir();
@@ -100,7 +104,9 @@ function dessinQR(u) {
   s.setAttribute('viewBox', `0 0 ${n} ${n}`); s.setAttribute('shape-rendering', 'crispEdges'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'QR code vers ' + u); p.setAttribute('d', d); p.setAttribute('fill', '#000'); s.append(p); return s;
 }
 function partager(j) {
-  const liens = [['Lien du site', j.web, 'Scanne ce code pour jouer tout de suite, sur n’importe quel téléphone.'], ['Lien de l’APK', j.apk, 'Scanne ce code pour installer le jeu sur un téléphone Android.']].filter(l => l[1]);
+  const liens = (j === MOI
+    ? [['L’application', j.apk, 'Scanne ce code pour installer « Mes jeux » sur un téléphone Android. Tous les jeux s’installent ensuite depuis l’application.'], ['Le site', SITE, 'Scanne ce code pour ouvrir le catalogue dans le navigateur, sur n’importe quel téléphone.']]
+    : [['Lien du site', j.web, 'Scanne ce code pour jouer tout de suite, sur n’importe quel téléphone.'], ['Lien de l’APK', j.apk, 'Scanne ce code pour installer le jeu sur un téléphone Android.']]).filter(l => l[1]);
   const cadre = el('div', { className:'qr' }), aide = el('p', { className:'qraide' }); let choisi;
   const choix = liens.map(l => el('button', { textContent:l[0], onclick:() => montrer(l) }));
   function montrer(l) { choisi = l[1]; choix.forEach((b, i) => b.setAttribute('aria-pressed', String(liens[i] === l))); const q = dessinQR(l[1]); cadre.hidden = !q; cadre.replaceChildren(...(q ? [q] : [])); aide.textContent = q ? l[2] : 'Ce lien est trop long pour un QR code. Envoie-le plutôt.'; }
@@ -221,10 +227,11 @@ function choisir(liste) {
   dessiner('');
   feuille('Applications installées', el('label', {}, 'Chercher', el('input', { type:'search', oninput:e => dessiner(e.target.value) })), zone, el('button', { className:'doux', textContent:'Annuler', onclick:fermer }));
 }
-function nouveau(f) { const j = { id:'p' + Date.now().toString(36), fond:FONDS[E.jeux.length % FONDS.length], ...f }; E.jeux.push(j); garder(); fermer(); rafraichir(); avis(j.nom + ' est ajouté.'); $('liste').lastElementChild?.scrollIntoView({ block:'center' }); }
+function nouveau(f) { const j = { id:'p' + Date.now().toString(36), fond:FONDS[E.jeux.length % FONDS.length], ...f }; E.jeux.push(j); garder(); fermer(); rafraichir(); avis(j.nom + ' est ajouté.'); $('jeu-' + j.id)?.scrollIntoView({ block:'center' }); }
 function fiche(j) {
   let trouve = {}; const v = j || {};
   const champ = (k, t, aide, type) => el('label', {}, t, aide ? el('small', { textContent:aide }) : null, el('input', { id:'c-' + k, value:v[k] || '', type:type || 'text', autocomplete:'off', autocapitalize:type ? 'none' : 'sentences', inputMode:type || 'text', spellcheck:false }));
+  const rayon = el('select', { id:'c-genre' }, ...GENRES.map(([g, titre]) => el('option', { value:g, textContent:titre, selected:g === genre(v) })));
   const err = el('p', { className:'erreur', role:'alert', hidden:true }), dire = t => { err.textContent = t; err.hidden = !t; };
   const remplir = el('button', { type:'button', className:'doux', textContent:'Remplir le reste tout seul', onclick:async () => {
     let u = adresse($('c-web').value) || adresse($('c-apk').value); if (!u) return dire('Écris d’abord une adresse web, par exemple jpotron.github.io/envol.');
@@ -240,10 +247,10 @@ function fiche(j) {
     if (web === null || apk === null) return dire('Une adresse n’est pas valable : elle doit commencer par https://');
     if (appli && !/^[a-z]\w*(\.[a-z]\w*)+$/i.test(appli)) return dire('L’identifiant Android ressemble à com.exemple.jeu.');
     if (!nom) return dire('Donne un nom au jeu.'); if (!web && !apk && !appli) return dire('Indique au moins une adresse web ou un lien APK.');
-    const n = { nom, texte:$('c-texte').value.trim(), web, apk, appli, ...(trouve.icone && { icone:trouve.icone }), ...(trouve.fond && { fond:trouve.fond }) };
+    const n = { nom, texte:$('c-texte').value.trim(), genre:rayon.value, web, apk, appli, ...(trouve.icone && { icone:trouve.icone }), ...(trouve.fond && { fond:trouve.fond }) };
     if (!j) return nouveau(n); Object.assign(j, n, { modifie:true }); garder(); fermer(); rafraichir(); avis(nom + ' est modifié.');
   } },
-    champ('web', 'Adresse web', 'Pour jouer dans le navigateur', 'url'), el('div', { className:'colonne' }, remplir), champ('nom', 'Nom'), champ('texte', 'Description'), champ('apk', 'Lien de l’APK', 'Pour l’installer sur le téléphone', 'url'),
+    champ('web', 'Adresse web', 'Pour jouer dans le navigateur', 'url'), el('div', { className:'colonne' }, remplir), champ('nom', 'Nom'), champ('texte', 'Description'), el('label', {}, 'Catégorie', rayon), champ('apk', 'Lien de l’APK', 'Pour l’installer sur le téléphone', 'url'),
     champ('appli', 'Identifiant Android', A ? 'Facultatif : trouvé tout seul après l’installation' : 'Facultatif, par exemple com.exemple.jeu', 'url'), err,
     el('div', { className:'colonne' }, el('button', { className:'plein', textContent:j ? 'Enregistrer' : 'Ajouter au catalogue' }), el('button', { type:'button', className:'doux', textContent:'Annuler', onclick:fermer })));
   feuille(j ? 'Modifier ' + j.nom : 'Ajouter un jeu', f);
